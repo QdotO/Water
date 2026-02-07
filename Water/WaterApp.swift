@@ -12,7 +12,8 @@ import SwiftData
 struct WaterApp: App {
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
-            Item.self,
+            WaterIntake.self,
+            WaterGoal.self,
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
@@ -25,7 +26,7 @@ struct WaterApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            WaterTrackingView()
         }
         .modelContainer(sharedModelContainer)
     }
