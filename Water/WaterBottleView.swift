@@ -74,8 +74,60 @@ struct WaterFillShape: Shape {
     }
 }
 
+/// Water fill with a physically-simulated surface driven by device motion.
+struct WaterFillWithWaveShape: Shape {
+    var fillFraction: CGFloat
+    var surfaceOffsets: [CGFloat]
+
+    var animatableData: CGFloat {
+        get { fillFraction }
+        set { fillFraction = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        guard fillFraction > 0 else { return Path() }
+
+        let bottlePath = WaterBottleShape().path(in: rect)
+        let fillY = rect.height * (1 - fillFraction)
+        let count = surfaceOffsets.count
+
+        var waterPath = Path()
+        waterPath.move(to: CGPoint(x: 0, y: rect.height))
+        waterPath.addLine(to: CGPoint(x: rect.width, y: rect.height))
+
+        // Build surface from right to left using pre-computed offsets
+        if count > 1 {
+            // Right edge
+            let lastOffset = surfaceOffsets[count - 1]
+            waterPath.addLine(to: CGPoint(x: rect.width, y: fillY + lastOffset))
+
+            // Smooth Catmull-Rom-like curve through surface points (right → left)
+            for i in stride(from: count - 2, through: 0, by: -1) {
+                let x0 = CGFloat(i) / CGFloat(count - 1) * rect.width
+                let y0 = fillY + surfaceOffsets[i]
+
+                let x1 = CGFloat(i + 1) / CGFloat(count - 1) * rect.width
+                let y1 = fillY + surfaceOffsets[i + 1]
+
+                let cpX = (x0 + x1) / 2
+                waterPath.addQuadCurve(
+                    to: CGPoint(x: x0, y: y0),
+                    control: CGPoint(x: cpX, y: y1)
+                )
+            }
+        } else {
+            waterPath.addLine(to: CGPoint(x: rect.width, y: fillY))
+            waterPath.addLine(to: CGPoint(x: 0, y: fillY))
+        }
+
+        waterPath.closeSubpath()
+        return Path(waterPath.cgPath.intersection(bottlePath.cgPath))
+    }
+}
+
 struct WaterBottleView: View {
     let fillFraction: Double // 0...1
+    var surfaceOffsets: [CGFloat] = []
 
     var body: some View {
         ZStack {
@@ -107,7 +159,10 @@ struct WaterBottleView: View {
                 )
 
             // Water fill
-            WaterFillShape(fillFraction: min(max(fillFraction, 0), 1))
+            WaterFillWithWaveShape(
+                fillFraction: min(max(fillFraction, 0), 1),
+                surfaceOffsets: surfaceOffsets
+            )
                 .fill(
                     LinearGradient(
                         colors: [

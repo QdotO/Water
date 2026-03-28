@@ -25,6 +25,8 @@ struct WaterTrackingView: View {
     @State private var showReminders = false
     @State private var animatedFill: Double = 0
     @State private var waveOffset: Double = 0
+    @State private var bottleBounce: Bool = false
+    @State private var simulator = FluidSimulator()
 
     private var dailyGoal: Double {
         goals.first?.dailyGoal ?? 64
@@ -73,9 +75,13 @@ struct WaterTrackingView: View {
         }
         .onAppear {
             ensureGoalExists()
+            simulator.start()
             withAnimation(.easeInOut(duration: 1.0)) {
                 animatedFill = fillFraction
             }
+        }
+        .onDisappear {
+            simulator.stop()
         }
         .onChange(of: fillFraction) { _, newVal in
             withAnimation(.easeInOut(duration: 0.8)) {
@@ -146,10 +152,19 @@ struct WaterTrackingView: View {
     // MARK: - Main Content
     private var mainContent: some View {
         HStack(alignment: .center, spacing: 20) {
-            // Bottle
-            WaterBottleView(fillFraction: animatedFill)
+            // Bottle with fluid simulation
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+                let _ = simulator.tick(at: timeline.date)
+                WaterBottleView(
+                    fillFraction: animatedFill,
+                    surfaceOffsets: simulator.surfaceOffsets
+                )
                 .frame(width: 150, height: 360)
+                .scaleEffect(bottleBounce ? 1.03 : 1.0)
+                .rotationEffect(.degrees(bottleBounce ? -1.5 : 0), anchor: .bottom)
                 .shadow(color: Color.blue.opacity(0.3), radius: 20, x: 0, y: 10)
+                .animation(.spring(response: 0.4, dampingFraction: 0.35), value: bottleBounce)
+            }
 
             // Stats
             VStack(alignment: .trailing, spacing: 24) {
@@ -282,6 +297,15 @@ struct WaterTrackingView: View {
         let intake = WaterIntake(amount: selectedSize.ounces)
         withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
             modelContext.insert(intake)
+        }
+
+        // Splash impulse into the fluid sim
+        simulator.addSplash(strength: selectedSize.ounces / 20.0)
+
+        // Trigger bottle bounce
+        bottleBounce = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            bottleBounce = false
         }
 
         // Haptic feedback
