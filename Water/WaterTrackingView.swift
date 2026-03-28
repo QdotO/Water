@@ -25,10 +25,8 @@ struct WaterTrackingView: View {
     @State private var showReminders = false
     @State private var animatedFill: Double = 0
     @State private var waveOffset: Double = 0
-    @State private var splashTime: Date? = nil
-    @State private var appearDate = Date()
     @State private var bottleBounce: Bool = false
-    @State private var motionManager = MotionManager()
+    @State private var simulator = FluidSimulator()
 
     private var dailyGoal: Double {
         goals.first?.dailyGoal ?? 64
@@ -77,14 +75,13 @@ struct WaterTrackingView: View {
         }
         .onAppear {
             ensureGoalExists()
-            appearDate = Date()
-            motionManager.start()
+            simulator.start()
             withAnimation(.easeInOut(duration: 1.0)) {
                 animatedFill = fillFraction
             }
         }
         .onDisappear {
-            motionManager.stop()
+            simulator.stop()
         }
         .onChange(of: fillFraction) { _, newVal in
             withAnimation(.easeInOut(duration: 0.8)) {
@@ -155,14 +152,12 @@ struct WaterTrackingView: View {
     // MARK: - Main Content
     private var mainContent: some View {
         HStack(alignment: .center, spacing: 20) {
-            // Bottle with wave physics
+            // Bottle with fluid simulation
             TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
-                let values = computeWave(at: timeline.date)
+                let _ = simulator.tick(at: timeline.date)
                 WaterBottleView(
                     fillFraction: animatedFill,
-                    waveAmplitude: values.amplitude,
-                    wavePhase: values.phase,
-                    tiltOffset: values.tiltOffset
+                    surfaceOffsets: simulator.surfaceOffsets
                 )
                 .frame(width: 150, height: 360)
                 .scaleEffect(bottleBounce ? 1.03 : 1.0)
@@ -304,8 +299,8 @@ struct WaterTrackingView: View {
             modelContext.insert(intake)
         }
 
-        // Trigger splash wave
-        splashTime = Date()
+        // Splash impulse into the fluid sim
+        simulator.addSplash(strength: selectedSize.ounces / 20.0)
 
         // Trigger bottle bounce
         bottleBounce = true
@@ -316,28 +311,6 @@ struct WaterTrackingView: View {
         // Haptic feedback
         let generator = UIImpactFeedbackGenerator(style: .medium)
         generator.impactOccurred()
-    }
-
-    /// Combine device motion with splash into final wave values.
-    private func computeWave(at date: Date) -> (amplitude: Double, phase: Double, tiltOffset: Double) {
-        let elapsed = date.timeIntervalSince(appearDate)
-        let phase = elapsed * 5.0
-
-        // Motion-based amplitude from jolts
-        var amplitude = motionManager.joltAmplitude
-
-        // Add splash burst if active
-        if let st = splashTime {
-            let se = date.timeIntervalSince(st)
-            if se < 2.0 {
-                amplitude += 8.0 * exp(-se * 2.5)
-            }
-        }
-
-        // Tilt from gravity (max ~25pt surface angle)
-        let tiltOffset = motionManager.tilt * 25.0
-
-        return (amplitude, phase, tiltOffset)
     }
 
     private func ensureGoalExists() {

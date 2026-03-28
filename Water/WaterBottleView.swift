@@ -74,15 +74,11 @@ struct WaterFillShape: Shape {
     }
 }
 
-/// Water fill with a sine-wave surface that dampens over time.
+/// Water fill with a physically-simulated surface driven by device motion.
 struct WaterFillWithWaveShape: Shape {
     var fillFraction: CGFloat
-    var waveAmplitude: CGFloat
-    var wavePhase: CGFloat
-    var tiltOffset: CGFloat = 0
+    var surfaceOffsets: [CGFloat]
 
-    // Only fillFraction needs SwiftUI animation interpolation;
-    // wave params and tilt are driven at 60 fps by TimelineView.
     var animatableData: CGFloat {
         get { fillFraction }
         set { fillFraction = newValue }
@@ -93,32 +89,45 @@ struct WaterFillWithWaveShape: Shape {
 
         let bottlePath = WaterBottleShape().path(in: rect)
         let fillY = rect.height * (1 - fillFraction)
-        let steps = 50
+        let count = surfaceOffsets.count
 
         var waterPath = Path()
         waterPath.move(to: CGPoint(x: 0, y: rect.height))
         waterPath.addLine(to: CGPoint(x: rect.width, y: rect.height))
-        waterPath.addLine(to: CGPoint(x: rect.width, y: fillY))
 
-        // Wavy top edge (right → left) with gravity tilt
-        for i in stride(from: steps, through: 0, by: -1) {
-            let x = CGFloat(i) / CGFloat(steps) * rect.width
-            let normalizedX = x / rect.width
-            let tilt = tiltOffset * (0.5 - normalizedX)
-            let wave = sin(normalizedX * .pi * 3 + wavePhase) * waveAmplitude
-            waterPath.addLine(to: CGPoint(x: x, y: fillY + tilt + wave))
+        // Build surface from right to left using pre-computed offsets
+        if count > 1 {
+            // Right edge
+            let lastOffset = surfaceOffsets[count - 1]
+            waterPath.addLine(to: CGPoint(x: rect.width, y: fillY + lastOffset))
+
+            // Smooth Catmull-Rom-like curve through surface points (right → left)
+            for i in stride(from: count - 2, through: 0, by: -1) {
+                let x0 = CGFloat(i) / CGFloat(count - 1) * rect.width
+                let y0 = fillY + surfaceOffsets[i]
+
+                let x1 = CGFloat(i + 1) / CGFloat(count - 1) * rect.width
+                let y1 = fillY + surfaceOffsets[i + 1]
+
+                let cpX = (x0 + x1) / 2
+                waterPath.addQuadCurve(
+                    to: CGPoint(x: x0, y: y0),
+                    control: CGPoint(x: cpX, y: y1)
+                )
+            }
+        } else {
+            waterPath.addLine(to: CGPoint(x: rect.width, y: fillY))
+            waterPath.addLine(to: CGPoint(x: 0, y: fillY))
         }
-        waterPath.closeSubpath()
 
+        waterPath.closeSubpath()
         return Path(waterPath.cgPath.intersection(bottlePath.cgPath))
     }
 }
 
 struct WaterBottleView: View {
     let fillFraction: Double // 0...1
-    var waveAmplitude: Double = 0
-    var wavePhase: Double = 0
-    var tiltOffset: Double = 0
+    var surfaceOffsets: [CGFloat] = []
 
     var body: some View {
         ZStack {
@@ -152,9 +161,7 @@ struct WaterBottleView: View {
             // Water fill
             WaterFillWithWaveShape(
                 fillFraction: min(max(fillFraction, 0), 1),
-                waveAmplitude: waveAmplitude,
-                wavePhase: wavePhase,
-                tiltOffset: tiltOffset
+                surfaceOffsets: surfaceOffsets
             )
                 .fill(
                     LinearGradient(
