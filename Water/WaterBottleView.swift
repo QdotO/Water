@@ -74,8 +74,50 @@ struct WaterFillShape: Shape {
     }
 }
 
+/// Water fill with a sine-wave surface that dampens over time.
+struct WaterFillWithWaveShape: Shape {
+    var fillFraction: CGFloat
+    var waveAmplitude: CGFloat
+    var wavePhase: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(fillFraction, AnimatablePair(waveAmplitude, wavePhase)) }
+        set {
+            fillFraction = newValue.first
+            waveAmplitude = newValue.second.first
+            wavePhase = newValue.second.second
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        guard fillFraction > 0 else { return Path() }
+
+        let bottlePath = WaterBottleShape().path(in: rect)
+        let fillY = rect.height * (1 - fillFraction)
+        let steps = 50
+
+        var waterPath = Path()
+        waterPath.move(to: CGPoint(x: 0, y: rect.height))
+        waterPath.addLine(to: CGPoint(x: rect.width, y: rect.height))
+        waterPath.addLine(to: CGPoint(x: rect.width, y: fillY))
+
+        // Wavy top edge (right → left)
+        for i in stride(from: steps, through: 0, by: -1) {
+            let x = CGFloat(i) / CGFloat(steps) * rect.width
+            let normalizedX = x / rect.width
+            let wave = sin(normalizedX * .pi * 3 + wavePhase) * waveAmplitude
+            waterPath.addLine(to: CGPoint(x: x, y: fillY + wave))
+        }
+        waterPath.closeSubpath()
+
+        return Path(waterPath.cgPath.intersection(bottlePath.cgPath))
+    }
+}
+
 struct WaterBottleView: View {
     let fillFraction: Double // 0...1
+    var waveAmplitude: Double = 0
+    var wavePhase: Double = 0
 
     var body: some View {
         ZStack {
@@ -107,7 +149,11 @@ struct WaterBottleView: View {
                 )
 
             // Water fill
-            WaterFillShape(fillFraction: min(max(fillFraction, 0), 1))
+            WaterFillWithWaveShape(
+                fillFraction: min(max(fillFraction, 0), 1),
+                waveAmplitude: waveAmplitude,
+                wavePhase: wavePhase
+            )
                 .fill(
                     LinearGradient(
                         colors: [

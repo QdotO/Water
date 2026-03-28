@@ -25,6 +25,8 @@ struct WaterTrackingView: View {
     @State private var showReminders = false
     @State private var animatedFill: Double = 0
     @State private var waveOffset: Double = 0
+    @State private var waveStartTime: Date? = nil
+    @State private var bottleBounce: Bool = false
 
     private var dailyGoal: Double {
         goals.first?.dailyGoal ?? 64
@@ -146,10 +148,20 @@ struct WaterTrackingView: View {
     // MARK: - Main Content
     private var mainContent: some View {
         HStack(alignment: .center, spacing: 20) {
-            // Bottle
-            WaterBottleView(fillFraction: animatedFill)
+            // Bottle with wave physics
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: waveStartTime == nil)) { timeline in
+                let (amp, phase) = waveParams(at: timeline.date)
+                WaterBottleView(
+                    fillFraction: animatedFill,
+                    waveAmplitude: amp,
+                    wavePhase: phase
+                )
                 .frame(width: 150, height: 360)
+                .scaleEffect(bottleBounce ? 1.03 : 1.0)
+                .rotationEffect(.degrees(bottleBounce ? -1.5 : 0), anchor: .bottom)
                 .shadow(color: Color.blue.opacity(0.3), radius: 20, x: 0, y: 10)
+                .animation(.spring(response: 0.4, dampingFraction: 0.35), value: bottleBounce)
+            }
 
             // Stats
             VStack(alignment: .trailing, spacing: 24) {
@@ -284,9 +296,34 @@ struct WaterTrackingView: View {
             modelContext.insert(intake)
         }
 
+        // Trigger wave sloshing
+        waveStartTime = Date()
+
+        // Trigger bottle bounce
+        bottleBounce = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            bottleBounce = false
+        }
+
         // Haptic feedback
         let generator = UIImpactFeedbackGenerator(style: .medium)
         generator.impactOccurred()
+    }
+
+    /// Compute wave amplitude (decaying) and phase (advancing) from elapsed time.
+    private func waveParams(at date: Date) -> (Double, Double) {
+        guard let start = waveStartTime else { return (0, 0) }
+        let elapsed = date.timeIntervalSince(start)
+        let waveDuration = 2.0
+
+        if elapsed > waveDuration {
+            DispatchQueue.main.async { waveStartTime = nil }
+            return (0, 0)
+        }
+
+        let amplitude = 8.0 * exp(-elapsed * 2.5)
+        let phase = elapsed * 8.0
+        return (amplitude, phase)
     }
 
     private func ensureGoalExists() {
