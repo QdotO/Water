@@ -79,14 +79,13 @@ struct WaterFillWithWaveShape: Shape {
     var fillFraction: CGFloat
     var waveAmplitude: CGFloat
     var wavePhase: CGFloat
+    var tiltOffset: CGFloat = 0
 
-    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
-        get { AnimatablePair(fillFraction, AnimatablePair(waveAmplitude, wavePhase)) }
-        set {
-            fillFraction = newValue.first
-            waveAmplitude = newValue.second.first
-            wavePhase = newValue.second.second
-        }
+    // Only fillFraction needs SwiftUI animation interpolation;
+    // wave params and tilt are driven at 60 fps by TimelineView.
+    var animatableData: CGFloat {
+        get { fillFraction }
+        set { fillFraction = newValue }
     }
 
     func path(in rect: CGRect) -> Path {
@@ -101,12 +100,13 @@ struct WaterFillWithWaveShape: Shape {
         waterPath.addLine(to: CGPoint(x: rect.width, y: rect.height))
         waterPath.addLine(to: CGPoint(x: rect.width, y: fillY))
 
-        // Wavy top edge (right → left)
+        // Wavy top edge (right → left) with gravity tilt
         for i in stride(from: steps, through: 0, by: -1) {
             let x = CGFloat(i) / CGFloat(steps) * rect.width
             let normalizedX = x / rect.width
+            let tilt = tiltOffset * (0.5 - normalizedX)
             let wave = sin(normalizedX * .pi * 3 + wavePhase) * waveAmplitude
-            waterPath.addLine(to: CGPoint(x: x, y: fillY + wave))
+            waterPath.addLine(to: CGPoint(x: x, y: fillY + tilt + wave))
         }
         waterPath.closeSubpath()
 
@@ -118,6 +118,7 @@ struct WaterBottleView: View {
     let fillFraction: Double // 0...1
     var waveAmplitude: Double = 0
     var wavePhase: Double = 0
+    var tiltOffset: Double = 0
 
     var body: some View {
         ZStack {
@@ -152,7 +153,8 @@ struct WaterBottleView: View {
             WaterFillWithWaveShape(
                 fillFraction: min(max(fillFraction, 0), 1),
                 waveAmplitude: waveAmplitude,
-                wavePhase: wavePhase
+                wavePhase: wavePhase,
+                tiltOffset: tiltOffset
             )
                 .fill(
                     LinearGradient(

@@ -25,8 +25,10 @@ struct WaterTrackingView: View {
     @State private var showReminders = false
     @State private var animatedFill: Double = 0
     @State private var waveOffset: Double = 0
-    @State private var waveStartTime: Date? = nil
+    @State private var splashTime: Date? = nil
+    @State private var appearDate = Date()
     @State private var bottleBounce: Bool = false
+    @State private var motionManager = MotionManager()
 
     private var dailyGoal: Double {
         goals.first?.dailyGoal ?? 64
@@ -75,9 +77,14 @@ struct WaterTrackingView: View {
         }
         .onAppear {
             ensureGoalExists()
+            appearDate = Date()
+            motionManager.start()
             withAnimation(.easeInOut(duration: 1.0)) {
                 animatedFill = fillFraction
             }
+        }
+        .onDisappear {
+            motionManager.stop()
         }
         .onChange(of: fillFraction) { _, newVal in
             withAnimation(.easeInOut(duration: 0.8)) {
@@ -149,12 +156,13 @@ struct WaterTrackingView: View {
     private var mainContent: some View {
         HStack(alignment: .center, spacing: 20) {
             // Bottle with wave physics
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: waveStartTime == nil)) { timeline in
-                let (amp, phase) = waveParams(at: timeline.date)
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+                let values = computeWave(at: timeline.date)
                 WaterBottleView(
                     fillFraction: animatedFill,
-                    waveAmplitude: amp,
-                    wavePhase: phase
+                    waveAmplitude: values.amplitude,
+                    wavePhase: values.phase,
+                    tiltOffset: values.tiltOffset
                 )
                 .frame(width: 150, height: 360)
                 .scaleEffect(bottleBounce ? 1.03 : 1.0)
@@ -296,8 +304,8 @@ struct WaterTrackingView: View {
             modelContext.insert(intake)
         }
 
-        // Trigger wave sloshing
-        waveStartTime = Date()
+        // Trigger splash wave
+        splashTime = Date()
 
         // Trigger bottle bounce
         bottleBounce = true
@@ -310,20 +318,26 @@ struct WaterTrackingView: View {
         generator.impactOccurred()
     }
 
-    /// Compute wave amplitude (decaying) and phase (advancing) from elapsed time.
-    private func waveParams(at date: Date) -> (Double, Double) {
-        guard let start = waveStartTime else { return (0, 0) }
-        let elapsed = date.timeIntervalSince(start)
-        let waveDuration = 2.0
+    /// Combine device motion with splash into final wave values.
+    private func computeWave(at date: Date) -> (amplitude: Double, phase: Double, tiltOffset: Double) {
+        let elapsed = date.timeIntervalSince(appearDate)
+        let phase = elapsed * 5.0
 
-        if elapsed > waveDuration {
-            DispatchQueue.main.async { waveStartTime = nil }
-            return (0, 0)
+        // Motion-based amplitude from jolts
+        var amplitude = motionManager.joltAmplitude
+
+        // Add splash burst if active
+        if let st = splashTime {
+            let se = date.timeIntervalSince(st)
+            if se < 2.0 {
+                amplitude += 8.0 * exp(-se * 2.5)
+            }
         }
 
-        let amplitude = 8.0 * exp(-elapsed * 2.5)
-        let phase = elapsed * 8.0
-        return (amplitude, phase)
+        // Tilt from gravity (max ~25pt surface angle)
+        let tiltOffset = motionManager.tilt * 25.0
+
+        return (amplitude, phase, tiltOffset)
     }
 
     private func ensureGoalExists() {
