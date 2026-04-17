@@ -13,9 +13,26 @@ struct HistoryView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \WaterIntake.timestamp, order: .reverse) private var allIntakes: [WaterIntake]
     @Query private var goals: [WaterGoal]
+    @State private var selectedDay = Calendar.current.startOfDay(for: .now)
+    @State private var selectedSize: VesselSize = .regular
+    @State private var showingDatePicker = false
+    @State private var draftSelectedDay = Date()
+    @State private var intakeToEdit: WaterIntake?
 
     private var dailyGoal: Double {
         goals.first?.dailyGoal ?? 64
+    }
+
+    private var selectedDayTotal: Double {
+        let calendar = Calendar.current
+        return allIntakes
+            .filter { calendar.isDate($0.timestamp, inSameDayAs: selectedDay) }
+            .reduce(0) { $0 + $1.amount }
+    }
+
+    private var selectedDayCompletion: Int {
+        guard dailyGoal > 0 else { return 0 }
+        return min(Int((selectedDayTotal / dailyGoal) * 100), 100)
     }
 
     private var groupedByDay: [(date: Date, intakes: [WaterIntake], total: Double)] {
@@ -66,9 +83,18 @@ struct HistoryView: View {
                 .padding(.bottom, 16)
 
                 // Weekly summary bar chart
-                WeeklyChartView(intakes: allIntakes, dailyGoal: dailyGoal)
+                WeeklyChartView(
+                    intakes: allIntakes,
+                    dailyGoal: dailyGoal,
+                    selectedDate: selectedDay,
+                    onSelect: { selectedDay = $0 }
+                )
                     .padding(.horizontal, 24)
                     .padding(.bottom, 20)
+
+                selectedDayCard
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 18)
 
                 // Day-by-day list
                 if groupedByDay.isEmpty {
@@ -94,6 +120,10 @@ struct HistoryView: View {
                                     intakes: day.intakes,
                                     total: day.total,
                                     goal: dailyGoal,
+                                    isSelected: Calendar.current.isDate(day.date, inSameDayAs: selectedDay),
+                                    onEdit: { intake in
+                                        intakeToEdit = intake
+                                    },
                                     onDelete: { intake in
                                         withAnimation {
                                             modelContext.delete(intake)
@@ -109,6 +139,239 @@ struct HistoryView: View {
             }
         }
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showingDatePicker) {
+            HistoryDatePickerSheet(
+                selectedDate: $draftSelectedDay,
+                onSave: {
+                    selectedDay = draftSelectedDay
+                }
+            )
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $intakeToEdit) { intake in
+            HistoryEntryEditorSheet(intake: intake)
+                .presentationDetents([.medium, .large])
+        }
+    }
+
+    private var selectedDayCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Add to \(selectedDayLabel)")
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+
+                    Text("Tap a bar in the chart above to backfill another day.")
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                        .foregroundColor(.white.opacity(0.4))
+                }
+
+                Spacer()
+
+                Button {
+                    draftSelectedDay = selectedDay
+                    showingDatePicker = true
+                } label: {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.85))
+                        .frame(width: 32, height: 32)
+                        .background(Color.white.opacity(0.12))
+                        .clipShape(Circle())
+                }
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("\(Int(selectedDayTotal))oz")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    Text("\(selectedDayCompletion)% complete")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.5))
+                }
+            }
+
+            HStack(spacing: 10) {
+                ForEach(VesselSize.allCases) { size in
+                    VesselButton(size: size, isSelected: selectedSize == size) {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                            selectedSize = size
+                        }
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    }
+                }
+            }
+
+            Button {
+                addWater(to: selectedDay)
+            } label: {
+                Text("Add to Selected Day")
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundColor(Color(red: 0.14, green: 0.08, blue: 0.82))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(Capsule().fill(Color.white.opacity(0.92)))
+            }
+        }
+        .padding(18)
+        .background(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(Color.white.opacity(0.08))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20)
+                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                )
+        )
+    }
+
+    private var selectedDayLabel: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(selectedDay) { return "Today" }
+        if calendar.isDateInYesterday(selectedDay) { return "Yesterday" }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEEE, MMM d"
+        return formatter.string(from: selectedDay)
+    }
+
+    private func addWater(to day: Date) {
+        let intake = WaterIntake(amount: selectedSize.ounces, timestamp: timestamp(for: day))
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
+            modelContext.insert(intake)
+        }
+
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    private func timestamp(for day: Date) -> Date {
+        let calendar = Calendar.current
+        let nowComponents = calendar.dateComponents([.hour, .minute, .second], from: .now)
+        let dayComponents = calendar.dateComponents([.year, .month, .day], from: day)
+
+        var components = DateComponents()
+        components.calendar = calendar
+        components.timeZone = calendar.timeZone
+        components.year = dayComponents.year
+        components.month = dayComponents.month
+        components.day = dayComponents.day
+        components.hour = nowComponents.hour
+        components.minute = nowComponents.minute
+        components.second = nowComponents.second
+
+        return calendar.date(from: components) ?? day
+    }
+}
+
+struct HistoryDatePickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var selectedDate: Date
+    let onSave: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Choose a Date")
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                    Text("Backfill any past day and treat it like today.")
+                        .font(.system(size: 14, weight: .regular, design: .rounded))
+                        .foregroundColor(.secondary)
+                }
+
+                DatePicker(
+                    "Date",
+                    selection: $selectedDate,
+                    in: ...Date.now,
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.graphical)
+
+                Spacer()
+            }
+            .padding(20)
+            .navigationTitle("")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        onSave()
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct HistoryEntryEditorSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let intake: WaterIntake
+
+    @State private var selectedDate: Date
+    @State private var selectedSize: VesselSize
+
+    init(intake: WaterIntake) {
+        self.intake = intake
+        _selectedDate = State(initialValue: intake.timestamp)
+        _selectedSize = State(initialValue: VesselSize(sizeForAmount: intake.amount))
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Edit Entry")
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                    Text("Change when this water was logged.")
+                        .font(.system(size: 14, weight: .regular, design: .rounded))
+                        .foregroundColor(.secondary)
+                }
+
+                DatePicker(
+                    "Date",
+                    selection: $selectedDate,
+                    in: ...Date.now,
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.graphical)
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Amount")
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+
+                    HStack(spacing: 10) {
+                        ForEach(VesselSize.allCases) { size in
+                            VesselButton(size: size, isSelected: selectedSize == size) {
+                                withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                                    selectedSize = size
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer()
+            }
+            .padding(20)
+            .navigationTitle("")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        intake.amount = selectedSize.ounces
+                        intake.timestamp = selectedDate
+                        dismiss()
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -116,6 +379,8 @@ struct HistoryView: View {
 struct WeeklyChartView: View {
     let intakes: [WaterIntake]
     let dailyGoal: Double
+    let selectedDate: Date
+    let onSelect: (Date) -> Void
 
     private var last7Days: [(date: Date, total: Double)] {
         let calendar = Calendar.current
@@ -141,31 +406,42 @@ struct WeeklyChartView: View {
 
             HStack(alignment: .bottom, spacing: 8) {
                 ForEach(last7Days, id: \.date) { day in
+                    let isSelected = Calendar.current.isDate(day.date, inSameDayAs: selectedDate)
                     VStack(spacing: 6) {
-                        ZStack(alignment: .bottom) {
-                            // Background bar
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(Color.white.opacity(0.08))
-                                .frame(height: 100)
+                        Button {
+                            onSelect(day.date)
+                        } label: {
+                            ZStack(alignment: .bottom) {
+                                // Background bar
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(isSelected ? Color.white.opacity(0.16) : Color.white.opacity(0.08))
+                                    .frame(height: 100)
 
-                            // Fill bar
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(
-                                    LinearGradient(
-                                        colors: day.total >= dailyGoal
-                                            ? [Color(red: 0.3, green: 0.85, blue: 0.5), Color(red: 0.2, green: 0.7, blue: 0.4)]
-                                            : [Color(red: 0.4, green: 0.65, blue: 1.0), Color(red: 0.3, green: 0.5, blue: 0.95)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
+                                // Fill bar
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: day.total >= dailyGoal
+                                                ? [Color(red: 0.3, green: 0.85, blue: 0.5), Color(red: 0.2, green: 0.7, blue: 0.4)]
+                                                : [Color(red: 0.4, green: 0.65, blue: 1.0), Color(red: 0.3, green: 0.5, blue: 0.95)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
                                     )
-                                )
-                                .frame(height: maxValue > 0 ? CGFloat(day.total / maxValue) * 100 : 0)
+                                    .frame(height: maxValue > 0 ? CGFloat(day.total / maxValue) * 100 : 0)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6)
+                                            .stroke(isSelected ? Color.white.opacity(0.8) : Color.clear, lineWidth: 1.5)
+                                    )
+                            }
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(dayAccessibilityLabel(for: day.date, total: day.total, selected: isSelected))
 
                         // Day label
                         Text(dayLabel(for: day.date))
                             .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundColor(.white.opacity(0.5))
+                            .foregroundColor(isSelected ? .white : .white.opacity(0.5))
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -199,6 +475,12 @@ struct WeeklyChartView: View {
         formatter.dateFormat = "EEE"
         return formatter.string(from: date)
     }
+
+    private func dayAccessibilityLabel(for date: Date, total: Double, selected: Bool) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        return "\(formatter.string(from: date)), \(Int(total)) ounces\(selected ? ", selected" : "")"
+    }
 }
 
 // MARK: - Day Card
@@ -207,6 +489,8 @@ struct DayCard: View {
     let intakes: [WaterIntake]
     let total: Double
     let goal: Double
+    let isSelected: Bool
+    let onEdit: (WaterIntake) -> Void
     let onDelete: (WaterIntake) -> Void
 
     @State private var isExpanded = false
@@ -301,6 +585,15 @@ struct DayCard: View {
                                 .foregroundColor(.white.opacity(0.4))
 
                             Button {
+                                onEdit(intake)
+                            } label: {
+                                Image(systemName: "pencil")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.6))
+                            }
+                            .padding(.leading, 6)
+
+                            Button {
                                 onDelete(intake)
                             } label: {
                                 Image(systemName: "trash")
@@ -317,7 +610,11 @@ struct DayCard: View {
         }
         .background(
             RoundedRectangle(cornerRadius: 18)
-                .fill(Color.white.opacity(isToday ? 0.1 : 0.06))
+                .fill(Color.white.opacity(isSelected ? 0.12 : isToday ? 0.1 : 0.06))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18)
+                        .stroke(isSelected ? Color.white.opacity(0.25) : Color.clear, lineWidth: 1.25)
+                )
         )
     }
 
@@ -328,6 +625,15 @@ struct DayCard: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "EEEE, MMM d"
         return formatter.string(from: date)
+    }
+}
+
+private extension VesselSize {
+    init(sizeForAmount amount: Double) {
+        let closest = VesselSize.allCases.min(by: {
+            abs($0.ounces - amount) < abs($1.ounces - amount)
+        }) ?? .regular
+        self = closest
     }
 }
 
