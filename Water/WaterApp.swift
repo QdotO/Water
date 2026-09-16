@@ -10,12 +10,22 @@ import SwiftData
 
 @main
 struct WaterApp: App {
+    private static var isTideGlassPrototype: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("--tide-glass-prototype")
+        #else
+        false
+        #endif
+    }
+
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
             WaterIntake.self,
             WaterGoal.self,
         ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+        let modelConfiguration = ModelConfiguration(
+            schema: schema, isStoredInMemoryOnly: isTideGlassPrototype
+        )
 
         do {
             return try ModelContainer(for: schema, configurations: [modelConfiguration])
@@ -26,7 +36,15 @@ struct WaterApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if Self.isTideGlassPrototype {
+                TideGlassPrototypeView()
+            } else {
+                WaterTrackingView()
+            }
+            #else
             WaterTrackingView()
+            #endif
         }
         .modelContainer(sharedModelContainer)
     }
