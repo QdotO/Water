@@ -50,8 +50,8 @@ struct HistoryView: View {
             // Background
             LinearGradient(
                 colors: [
-                    Color(red: 0.14, green: 0.08, blue: 0.82),
-                    Color(red: 0.08, green: 0.04, blue: 0.50)
+                    WaterTheme.olive,
+                    WaterTheme.oliveDeep
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -128,6 +128,8 @@ struct HistoryView: View {
                                         withAnimation {
                                             modelContext.delete(intake)
                                         }
+                                        try? modelContext.save()
+                                        WaterCloudSyncCoordinator.shared.publishSnapshot()
                                     }
                                 )
                             }
@@ -139,6 +141,8 @@ struct HistoryView: View {
             }
         }
         .presentationDragIndicator(.visible)
+        .tint(WaterTheme.gold)
+        .preferredColorScheme(.dark)
         .sheet(isPresented: $showingDatePicker) {
             HistoryDatePickerSheet(
                 selectedDate: $draftSelectedDay,
@@ -149,7 +153,10 @@ struct HistoryView: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(item: $intakeToEdit) { intake in
-            HistoryEntryEditorSheet(intake: intake)
+            HistoryEntryEditorSheet(intake: intake) {
+                try? modelContext.save()
+                WaterCloudSyncCoordinator.shared.publishSnapshot()
+            }
                 .presentationDetents([.medium, .large])
         }
     }
@@ -207,10 +214,10 @@ struct HistoryView: View {
             } label: {
                 Text("Add to Selected Day")
                     .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundColor(Color(red: 0.14, green: 0.08, blue: 0.82))
+                    .foregroundColor(WaterTheme.oliveDeep)
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
-                    .background(Capsule().fill(Color.white.opacity(0.92)))
+                    .background(Capsule().fill(WaterTheme.goldLight))
             }
         }
         .padding(18)
@@ -238,6 +245,9 @@ struct HistoryView: View {
         withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
             modelContext.insert(intake)
         }
+
+        try? modelContext.save()
+        WaterCloudSyncCoordinator.shared.publishSnapshot()
 
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
@@ -309,12 +319,14 @@ struct HistoryDatePickerSheet: View {
 struct HistoryEntryEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     let intake: WaterIntake
+    let onSave: () -> Void
 
     @State private var selectedDate: Date
     @State private var selectedSize: VesselSize
 
-    init(intake: WaterIntake) {
+    init(intake: WaterIntake, onSave: @escaping () -> Void = {}) {
         self.intake = intake
+        self.onSave = onSave
         _selectedDate = State(initialValue: intake.timestamp)
         _selectedSize = State(initialValue: VesselSize(sizeForAmount: intake.amount))
     }
@@ -367,6 +379,7 @@ struct HistoryEntryEditorSheet: View {
                     Button("Save") {
                         intake.amount = selectedSize.ounces
                         intake.timestamp = selectedDate
+                        onSave()
                         dismiss()
                     }
                 }
@@ -422,8 +435,8 @@ struct WeeklyChartView: View {
                                     .fill(
                                         LinearGradient(
                                             colors: day.total >= dailyGoal
-                                                ? [Color(red: 0.3, green: 0.85, blue: 0.5), Color(red: 0.2, green: 0.7, blue: 0.4)]
-                                                : [Color(red: 0.4, green: 0.65, blue: 1.0), Color(red: 0.3, green: 0.5, blue: 0.95)],
+                                                ? [WaterTheme.goldLight, WaterTheme.gold]
+                                                : [WaterTheme.goldLight, WaterTheme.gold],
                                             startPoint: .top,
                                             endPoint: .bottom
                                         )
@@ -521,8 +534,8 @@ struct DayCard: View {
                             .trim(from: 0, to: min(total / max(goal, 1), 1.0))
                             .stroke(
                                 total >= goal
-                                    ? Color(red: 0.3, green: 0.85, blue: 0.5)
-                                    : Color(red: 0.4, green: 0.65, blue: 1.0),
+                                    ? WaterTheme.goldLight
+                                    : WaterTheme.goldLight,
                                 style: StrokeStyle(lineWidth: 4, lineCap: .round)
                             )
                             .rotationEffect(.degrees(-90))
@@ -548,7 +561,7 @@ struct DayCard: View {
                             .font(.system(size: 12, weight: .medium, design: .rounded))
                             .foregroundColor(
                                 total >= goal
-                                    ? Color(red: 0.3, green: 0.85, blue: 0.5)
+                                    ? WaterTheme.goldLight
                                     : .white.opacity(0.5)
                             )
                     }
@@ -572,7 +585,7 @@ struct DayCard: View {
                         HStack {
                             Image(systemName: "drop.fill")
                                 .font(.system(size: 12))
-                                .foregroundColor(Color(red: 0.4, green: 0.65, blue: 1.0))
+                                .foregroundColor(WaterTheme.goldLight)
 
                             Text("\(Int(intake.amount))oz")
                                 .font(.system(size: 14, weight: .medium, design: .rounded))

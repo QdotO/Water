@@ -10,14 +10,17 @@ import SwiftUI
 struct RemindersView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var manager = NotificationManager.shared
+    #if DEBUG
+    @State private var testNotificationMessage: String?
+    #endif
 
     var body: some View {
         ZStack {
             // Background
             LinearGradient(
                 colors: [
-                    Color(red: 0.14, green: 0.08, blue: 0.82),
-                    Color(red: 0.08, green: 0.04, blue: 0.50)
+                    WaterTheme.olive,
+                    WaterTheme.oliveDeep
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -55,10 +58,16 @@ struct RemindersView: View {
 
                 ScrollView {
                     VStack(spacing: 14) {
+                        #if DEBUG
+                        if manager.isAuthorized {
+                            testNotificationCard
+                        }
+                        #endif
+
                         // Morning
                         ReminderCard(
                             icon: "sunrise.fill",
-                            iconColor: Color(red: 1.0, green: 0.75, blue: 0.3),
+                            iconColor: WaterTheme.goldLight,
                             title: "Morning",
                             subtitle: "Start your day hydrated",
                             isEnabled: Binding(
@@ -79,7 +88,7 @@ struct RemindersView: View {
                         // Midday
                         ReminderCard(
                             icon: "sun.max.fill",
-                            iconColor: Color(red: 1.0, green: 0.6, blue: 0.2),
+                            iconColor: WaterTheme.gold,
                             title: "Midday",
                             subtitle: "Keep the momentum going",
                             isEnabled: Binding(
@@ -100,7 +109,7 @@ struct RemindersView: View {
                         // Evening
                         ReminderCard(
                             icon: "sunset.fill",
-                            iconColor: Color(red: 0.8, green: 0.5, blue: 1.0),
+                            iconColor: WaterTheme.canvas,
                             title: "Afternoon",
                             subtitle: "Wind down with water",
                             isEnabled: Binding(
@@ -128,14 +137,65 @@ struct RemindersView: View {
             manager.checkAuthorization()
         }
         .presentationDragIndicator(.visible)
+        .tint(WaterTheme.gold)
+        .preferredColorScheme(.dark)
     }
+
+    #if DEBUG
+    private var testNotificationCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Test notification")
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+
+            Text("Schedule one reminder, then leave Water to see how its icon appears.")
+                .font(.system(size: 13, design: .rounded))
+                .foregroundStyle(.white.opacity(0.65))
+
+            Button {
+                manager.scheduleTestNotification { error in
+                    DispatchQueue.main.async {
+                        testNotificationMessage = error.map {
+                            "Couldn't schedule the test: \($0.localizedDescription)"
+                        } ?? "Scheduled for 10 seconds from now. Leave Water to see it."
+                    }
+                }
+            } label: {
+                Text("Send test in 10 seconds")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(WaterTheme.oliveDeep)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(Capsule().fill(WaterTheme.goldLight))
+            }
+            .accessibilityHint("Schedules one local Water reminder in 10 seconds")
+
+            if let testNotificationMessage {
+                Text(testNotificationMessage)
+                    .font(.system(size: 12, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.75))
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(Color.white.opacity(0.08))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 20)
+                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                }
+        )
+    }
+    #endif
 
     // MARK: - Permission Card
     private var permissionCard: some View {
         VStack(spacing: 14) {
             Image(systemName: "bell.badge.fill")
                 .font(.system(size: 32))
-                .foregroundColor(Color(red: 0.4, green: 0.65, blue: 1.0))
+                .foregroundColor(WaterTheme.goldLight)
 
             Text("Enable Notifications")
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
@@ -152,10 +212,10 @@ struct RemindersView: View {
             } label: {
                 Text("Allow Notifications")
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundColor(Color(red: 0.14, green: 0.08, blue: 0.82))
+                    .foregroundColor(WaterTheme.oliveDeep)
                     .frame(maxWidth: .infinity)
                     .frame(height: 44)
-                    .background(Capsule().fill(Color.white.opacity(0.9)))
+                    .background(Capsule().fill(WaterTheme.goldLight))
             }
             .padding(.horizontal, 16)
         }
@@ -209,7 +269,7 @@ struct ReminderCard: View {
                 // Toggle
                 Toggle("", isOn: $isEnabled)
                     .labelsHidden()
-                    .tint(Color(red: 0.4, green: 0.65, blue: 1.0))
+                    .tint(WaterTheme.goldLight)
             }
             .contentShape(Rectangle())
             .onTapGesture {
@@ -247,12 +307,12 @@ struct ReminderCard: View {
                     } label: {
                         Text(time, format: .dateTime.hour().minute())
                             .font(.system(size: 14, weight: .medium, design: .monospaced))
-                            .foregroundColor(Color(red: 0.4, green: 0.65, blue: 1.0))
+                            .foregroundColor(WaterTheme.goldLight)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 6)
                             .background(
                                 Capsule()
-                                    .fill(Color(red: 0.4, green: 0.65, blue: 1.0).opacity(0.12))
+                                    .fill(WaterTheme.goldLight.opacity(0.12))
                             )
                     }
                 }

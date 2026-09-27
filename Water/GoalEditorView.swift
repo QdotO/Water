@@ -24,8 +24,8 @@ struct GoalEditorView: View {
             // Background
             LinearGradient(
                 colors: [
-                    Color(red: 0.14, green: 0.08, blue: 0.82),
-                    Color(red: 0.08, green: 0.04, blue: 0.50)
+                    WaterTheme.olive,
+                    WaterTheme.oliveDeep
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -82,12 +82,12 @@ struct GoalEditorView: View {
                         } label: {
                             Text("\(preset)")
                                 .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                .foregroundColor(goalValue == Double(preset) ? Color(red: 0.14, green: 0.08, blue: 0.82) : .white.opacity(0.7))
+                                .foregroundColor(goalValue == Double(preset) ? WaterTheme.oliveDeep : .white.opacity(0.7))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
                                 .background(
                                     Capsule()
-                                        .fill(goalValue == Double(preset) ? Color.white : Color.white.opacity(0.1))
+                                        .fill(goalValue == Double(preset) ? WaterTheme.canvas : Color.white.opacity(0.1))
                                 )
                         }
                     }
@@ -96,7 +96,7 @@ struct GoalEditorView: View {
                 // Slider
                 VStack(spacing: 8) {
                     Slider(value: $goalValue, in: 16...160, step: 4)
-                        .tint(Color(red: 0.4, green: 0.65, blue: 1.0))
+                        .tint(WaterTheme.goldLight)
 
                     HStack {
                         Text("16oz")
@@ -118,12 +118,12 @@ struct GoalEditorView: View {
                 } label: {
                     Text("Save Goal")
                         .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundColor(Color(red: 0.14, green: 0.08, blue: 0.82))
+                        .foregroundColor(WaterTheme.oliveDeep)
                         .frame(maxWidth: .infinity)
                         .frame(height: 56)
                         .background(
                             Capsule()
-                                .fill(Color.white.opacity(0.9))
+                                .fill(WaterTheme.goldLight)
                         )
                 }
                 .padding(.bottom, 20)
@@ -136,6 +136,8 @@ struct GoalEditorView: View {
             }
         }
         .presentationDragIndicator(.visible)
+        .tint(WaterTheme.gold)
+        .preferredColorScheme(.dark)
     }
 
     private func saveGoal() {
@@ -146,6 +148,10 @@ struct GoalEditorView: View {
             let goal = WaterGoal(dailyGoal: goalValue)
             modelContext.insert(goal)
         }
+
+        try? modelContext.save()
+        WaterWatchConnectivityManager.shared.syncTodayTotal()
+        WaterCloudSyncCoordinator.shared.publishSnapshot()
 
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)

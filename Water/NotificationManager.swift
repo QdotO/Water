@@ -66,6 +66,7 @@ final class NotificationManager {
             eveningTime = calendar.date(bySettingHour: 17, minute: 0, second: 0, of: today)!
         }
 
+        registerNotificationCategories()
         checkAuthorization()
     }
 
@@ -84,13 +85,27 @@ final class NotificationManager {
         center.getNotificationSettings { settings in
             DispatchQueue.main.async {
                 self.isAuthorized = settings.authorizationStatus == .authorized
+                if self.isAuthorized {
+                    // Recreate existing reminders with the Water category after an app update.
+                    self.scheduleAll()
+                }
             }
         }
     }
 
+    private func registerNotificationCategories() {
+        let reminderCategory = UNNotificationCategory(
+            identifier: WaterWatchProtocol.reminderCategory,
+            actions: [],
+            intentIdentifiers: [],
+            options: []
+        )
+        center.setNotificationCategories([reminderCategory])
+    }
+
     func scheduleAll() {
-        // Clear all existing
-        center.removeAllPendingNotificationRequests()
+        // Leave one-time test notifications alone when daily reminders change.
+        center.removePendingNotificationRequests(withIdentifiers: ["morning", "midday", "evening"])
 
         guard isAuthorized else { return }
 
@@ -99,7 +114,7 @@ final class NotificationManager {
                 id: "morning",
                 time: morningTime,
                 title: "Good Morning! 💧",
-                body: "Start your day right — time for a glass of water."
+                body: "Tap to open Water and update today's total."
             )
         }
 
@@ -108,7 +123,7 @@ final class NotificationManager {
                 id: "midday",
                 time: middayTime,
                 title: "Midday Check-in 💧",
-                body: "How's your hydration? Take a moment to drink some water."
+                body: "Tap to open Water and update today's total."
             )
         }
 
@@ -117,7 +132,7 @@ final class NotificationManager {
                 id: "evening",
                 time: eveningTime,
                 title: "Afternoon Reminder 💧",
-                body: "Don't forget to hydrate before the day winds down."
+                body: "Tap to open Water and update today's total."
             )
         }
     }
@@ -128,6 +143,10 @@ final class NotificationManager {
         content.body = body
         content.sound = .default
         content.interruptionLevel = .timeSensitive
+        content.categoryIdentifier = WaterWatchProtocol.reminderCategory
+        content.userInfo = [
+            WaterWatchProtocol.notificationTypeKey: WaterWatchProtocol.reminderNotification
+        ]
 
         let calendar = Calendar.current
         let components = calendar.dateComponents([.hour, .minute], from: time)
@@ -137,4 +156,26 @@ final class NotificationManager {
 
         center.add(request)
     }
+
+    #if DEBUG
+    func scheduleTestNotification(completion: @escaping (Error?) -> Void) {
+        let content = UNMutableNotificationContent()
+        content.title = "Water test reminder"
+        content.body = "This reminder was scheduled 10 seconds ago."
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        content.categoryIdentifier = WaterWatchProtocol.reminderCategory
+        content.userInfo = [
+            WaterWatchProtocol.notificationTypeKey: WaterWatchProtocol.reminderNotification
+        ]
+
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)
+        let request = UNNotificationRequest(
+            identifier: "water-test-reminder",
+            content: content,
+            trigger: trigger
+        )
+        center.add(request, withCompletionHandler: completion)
+    }
+    #endif
 }

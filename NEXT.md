@@ -1,13 +1,10 @@
 # Water — current handoff
 
-Updated September 16, 2026. Requested next orchestrator: GPT-5.6 Sol, High reasoning.
+Updated September 27, 2026.
 
-- Objective: continue the approved Tide Glass direction from user feedback; the current prototype drains remaining water and has a rounded glass foot. Latest appearance is not yet explicitly accepted as final.
-- Detailed handoff: [Design/TideGlass/HANDOFF-SOL-HIGH.md](Design/TideGlass/HANDOFF-SOL-HIGH.md).
-- Visual authority: `Design/TideGlass/approved-concept.png`; current comparison: `foot-comparison.png`; current animation: `foot-motion.mp4` in the same directory.
-- Verified in the working tree: Xcode 27 Debug/Metal build; 3 focused UI tests with 0 failures; full/half/near-empty/empty visual review; actual animation and Still water pixel checks. Hardware and production integration remain unverified.
-- Independent checkpoint validation: the isolated staged source also built and passed all 3 focused UI tests without unrelated Watch/cloud files.
-- Remaining visual difference: base reflections are darker/softer than the mockup. No active build blocker is known.
-- Repository: preserve unrelated dirty changes. In particular, WaterApp's guarded notification/Watch/cloud initializer intentionally remains unstaged relative to the scoped checkpoint; see the handoff before staging/resetting anything.
-- Next action: refresh git status, read the handoff, inspect the reference/current render, and address the user's next request. Do not infer a production rollout from the request to prepare this handoff.
-- Checkpoint lookup: `git log -1 --format='%H %s' -- Design/TideGlass/HANDOFF-SOL-HIGH.md`.
+- Objective: validate Water's current pixel-droplet notification icon and keep the approved olive-and-gold iPhone build available on Quincy's 17 Pro.
+- Source: `Water/WaterHomeView.swift` is the production iPhone launch view; `Water/WaterTheme.swift` and `Water/Assets.xcassets/` hold palette and art. `Design/Avatar/README.md` records the visual source, state rules, screenshot, and device runbook.
+- Verified: `RemindersView` now offers a Debug-only “Send test in 10 seconds” button after notification permission is granted. The iPhone 17 simulator build succeeded, the test reminder was delivered, and its Notification Center icon matched the olive-and-gold pixel droplet. Screenshots: `Design/Avatar/notification-test-2026-09-27/01-reminders-test-control.png` and `05-delivered-notification-center.png`. A signed Debug iPhone build succeeded at `/private/tmp/Water-notification-test-iphone-2026-09-27/Build/Products/Debug-iphoneos/Water.app`; `codesign --verify --deep --strict` passed. `devicectl` installed and launched `com.quincy.Water` on the paired iPhone 17 Pro.
+- Physical-device finding: Quincy's first September 27 reminder showed the old glass-drop notification icon even though the signed iPhone bundle contained the new pixel droplet. Quincy confirmed that restarting the iPhone resolved the icon mismatch. The cause was not proven; Apple has acknowledged delayed notification-icon refresh after app updates (Apple Developer Forums thread 775787).
+- Remaining: inspect a live choose-then-Add interaction and avatar-state change on the physical iPhone. Remove the Debug-only test control when it is no longer needed.
+- Preserve unrelated dirty Tide Glass, test, user-scheme, and generated build changes. The older Tide Glass handoff remains at `Design/TideGlass/HANDOFF-SOL-HIGH.md`.
